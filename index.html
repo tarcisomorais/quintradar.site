@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0E0D14" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/quintradar.site/favicon.svg" type="image/svg+xml" />
+    <title>QuintRadar</title>
+    <style>
+      body { margin: 0; background: #0e0d14; color: #e9e9f2; font: 1rem/1.55 system-ui, sans-serif; }
+      #gate { max-width: 30rem; margin: 22vh auto 0; padding: 0 1.5rem; }
+      #gate h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+      #gate p { margin: 0; color: #b4b5c6; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <main id="gate" hidden><h1></h1><p></p></main>
+    <script type="module">
+      // The dashboard and its data are encrypted here (docs/online.md of the
+      // project). The key comes in the link, after the `#`: a browser keeps
+      // that part to itself, and it leaves the address bar once it was read.
+      // Which version of the pages to load comes from now.json: a browser may
+      // keep this file for ten minutes, and would keep an old version with it.
+      const KEY = 'quintradar.key'
+      const say = (title, text) => {
+        const gate = document.getElementById('gate')
+        gate.querySelector('h1').textContent = title
+        gate.querySelector('p').textContent = text
+        gate.hidden = false
+      }
+      const given = new URLSearchParams(location.hash.slice(1)).get('k')
+      if (given) {
+        localStorage.setItem(KEY, given)
+        history.replaceState(history.state, '', location.pathname + location.search)
+      }
+      const key = localStorage.getItem(KEY)
+      const bytes = (t) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
+      const load = (name) => fetch(`/quintradar.site/data/${name}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new TypeError(`${r.status}`))))
+      if (!key) say('This link is not complete', 'Ask whoever sent it for the whole link: the part after # opens the page.')
+      else
+        try {
+          const now = await fetch(`/quintradar.site/now.json?${Date.now()}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new TypeError(`${r.status}`))))
+          const [app, look] = await Promise.all([load(`app?${now.app}`), load(`look?${now.look}`)])
+          globalThis.quintradar = now
+          const secret = await crypto.subtle.importKey('raw', bytes(key), 'AES-GCM', false, ['decrypt'])
+          const open = async (sealed) => {
+            const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12) }, secret, sealed.slice(12))
+            return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+          }
+          const style = document.createElement('style')
+          style.textContent = await open(look)
+          document.head.append(style)
+          await import(URL.createObjectURL(new Blob([await open(app)], { type: 'text/javascript' })))
+        } catch (e) {
+          if (e instanceof TypeError) say('The page did not load', 'Check the connection and open it again.')
+          else say('This link no longer opens the page', 'The key in it is another one. Ask for the current link.')
+          console.error(e)
+        }
+    </script>
+  </body>
+</html>
+<!-- THVuGheo1q -->
